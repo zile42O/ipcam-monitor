@@ -1,0 +1,11 @@
+# compiled binary
+camera-monitor.exe
+
+# go2rtc runtime files (auto-downloaded / auto-generated)
+go2rtc.exe
+go2rtc.yaml
+go2rtc.exe.tmp
+go2rtc.exe.zip.tmp
+
+# personal config (contains saved credentials after first run)
+# keep config.json tracked as a clean template; gitignore your local override if needed

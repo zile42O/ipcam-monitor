@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+:root {
+	--background: {{.Theme.Background}};
+	--border: {{.Theme.Border}};
+	--text: {{.Theme.Text}};
+	--success: {{.Theme.Success}};
+	--warning: {{.Theme.Warning}};
+	--error: {{.Theme.Error}};
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; }
+body {
+	background: var(--background);
+	color: var(--text);
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+	overflow: hidden;
+}
+.hide-cursor { cursor: none; }
+.header {
+	position: fixed;
+	top: 14px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 200;
+	padding: 8px 16px;
+	border-radius: 6px;
+	background: rgba(37, 37, 38, 0.85);
+	border: 1px solid var(--border);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 260px;
+	justify-content: center;
+	font-size: 12px;
+	letter-spacing: 0.3px;
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+	transition: opacity 0.4s ease;
+}
+.header.fade { opacity: 0.15; }
+.header .status-dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--success);
+	box-shadow: 0 0 10px var(--success);
+}
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(var(--tile-min-width, 360px), 1fr));
+	grid-auto-rows: minmax(0, 1fr);
+	grid-auto-flow: row dense;
+	gap: var(--grid-gap, 8px);
+	padding: var(--grid-padding, 8px);
+	width: 100vw;
+	min-height: 100vh;
+	height: 100vh;
+	align-content: center;
+	align-items: stretch;
+	justify-items: stretch;
+}
+.cam {
+	position: relative;
+	background: #000;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	overflow: hidden;
+	contain: layout paint;
+}
+body[data-fullscreen="false"] .cam {
+	aspect-ratio: var(--tile-aspect, 16/9);
+}
+.cam video-stream,
+.cam video {
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+.cam video-stream video,
+.cam video {
+	object-fit: fill;
+	object-position: center;
+	background: #000;
+	/* GPU acceleration hints for smoother playback */
+	transform: translateZ(0);
+	will-change: transform;
+	image-rendering: auto;
+}
+.cam video-stream .info {
+	display: none !important;
+}
+.label {
+	position: absolute;
+	top: 10px;
+	left: 10px;
+	padding: 5px 10px;
+	border-radius: 4px;
+	background: rgba(37, 37, 38, 0.85);
+	border: 1px solid var(--border);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.4px;
+	pointer-events: none;
+	z-index: 10;
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
+}
+/* sound button: top-right corner */
+.sound-btn {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	z-index: 12;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	background: rgba(37, 37, 38, 0.78);
+	border: 1px solid var(--border);
+	color: var(--text);
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 14px;
+	padding: 0;
+	transition: background 0.15s ease, transform 0.1s ease, opacity 0.25s ease;
+	opacity: 0;
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
+}
+.cam:hover .sound-btn,
+.sound-btn.active { opacity: 1; }
+.sound-btn:hover { background: rgba(60, 60, 64, 0.95); }
+.sound-btn:active { transform: scale(0.92); }
+.sound-btn.active {
+	background: rgba(137, 209, 133, 0.22);
+	border-color: var(--success);
+	color: var(--success);
+	box-shadow: 0 0 10px rgba(137, 209, 133, 0.4);
+}
+.sound-btn svg { width: 16px; height: 16px; pointer-events: none; }
+/* status indicator: moved to bottom-right */
+.status {
+	position: absolute;
+	bottom: 10px;
+	right: 10px;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 5px 10px;
+	border-radius: 4px;
+	background: rgba(37, 37, 38, 0.85);
+	border: 1px solid var(--border);
+	font-size: 10px;
+	pointer-events: none;
+	z-index: 10;
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
+}
+.status .dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--warning);
+	box-shadow: 0 0 10px transparent;
+	transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+.status .dot.online {
+	background: var(--success);
+	box-shadow: 0 0 10px rgba(137, 209, 133, 0.75);
+	animation: pulse 2.5s infinite;
+}
+.status .dot.offline {
+	background: var(--error);
+	box-shadow: 0 0 10px rgba(244, 135, 113, 0.75);
+}
+.overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-direction: column;
+	gap: 10px;
+	background: rgba(0, 0, 0, 0.75);
+	color: var(--text);
+	font-size: 12px;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.25s ease;
+	z-index: 8;
+}
+.overlay.show { opacity: 1; }
+@keyframes pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.45; }
+}
+body[data-fullscreen="true"] .grid {
+	padding: 0;
+	align-content: stretch;
+}
+body[data-fullscreen="true"] .cam video-stream,
+body[data-fullscreen="true"] .cam video-stream video,
+body[data-fullscreen="true"] .cam video {
+	height: 100%;
+	width: 100%;
+}
+</style>
+</head>
+<body class="{{if .HideCursor}}hide-cursor{{end}}" data-retry="{{.ReconnectDelay}}" data-fullscreen="{{if .Fullscreen}}true{{else}}false{{end}}">
+<div class="header" id="app-header">
+	<span class="status-dot"></span>
+	<span>{{.Title}}</span>
+	<span style="opacity:0.5; font-size:11px;">v1.1 by <b>Zile42O</b></span>
+</div>
+<div class="grid" id="camera-grid"
+	style="--grid-gap: {{.Layout.Gap}}px; --grid-padding: {{.Layout.Padding}}px; --tile-min-width: {{.Layout.MinWidth}}px; --tile-aspect: {{.Layout.AspectRatio}};"
+	data-columns="{{.Layout.Columns}}"
+	data-aspect="{{.Layout.AspectRatio}}">
+	{{range .Cameras}}
+	<div class="cam" data-id="{{.ID}}" data-name="{{.Name}}">
+		<div class="label">{{.Name}}</div>
+		<button type="button" class="sound-btn" title="Toggle sound" aria-label="Toggle sound">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-muted">
+				<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+				<line x1="23" y1="9" x2="17" y2="15"/>
+				<line x1="17" y1="9" x2="23" y2="15"/>
+			</svg>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-unmuted" style="display:none">
+				<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+				<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+				<path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+			</svg>
+		</button>
+		<div class="status">
+			<span class="dot"></span>
+			<span class="status-text">Connecting...</span>
+		</div>
+		<div class="overlay show">
+			<div class="msg">Connecting...</div>
+		</div>
+	</div>
+	{{end}}
+</div>
+<script type="module" src="{{.Go2RTCURL}}/video-stream.js"></script>
+<script type="module">
+const GO2RTC_URL = '{{.Go2RTCURL}}';
+const CAMERAS = Array.from(document.querySelectorAll('.cam'));
+const RETRY_DELAY = parseInt(document.body.dataset.retry, 10) || 3000;
+const GRID = document.getElementById('camera-grid');
+const FULLSCREEN = document.body.dataset.fullscreen === 'true';
+
+// Global audio coordinator: only one camera may play audio at a time.
+const AudioBus = (() => {
+	const subscribers = new Set();
+	let active = null;
+	const STORAGE_KEY = 'cm.audio.active';
+	try {
+		const saved = localStorage.getItem(STORAGE_KEY);
+		if (saved) active = saved;
+	} catch (_) {}
+	return {
+		register(cs) { subscribers.add(cs); cs.applyAudioState(cs.cameraId === active); },
+		unregister(cs) { subscribers.delete(cs); },
+		setActive(cs) {
+			active = cs ? cs.cameraId : null;
+			try { active ? localStorage.setItem(STORAGE_KEY, active) : localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+			for (const sub of subscribers) {
+				sub.applyAudioState(sub === cs);
+			}
+		},
+		isActive(cs) { return active === cs.cameraId; },
+		getActiveId() { return active; }
+	};
+})();
+
+// Auto-fade header after a few seconds of inactivity
+(() => {
+	const hdr = document.getElementById('app-header');
+	if (!hdr) return;
+	let t;
+	const reset = () => {
+		hdr.classList.remove('fade');
+		clearTimeout(t);
+		t = setTimeout(() => hdr.classList.add('fade'), 4000);
+	};
+	['mousemove','keydown','touchstart'].forEach(ev => window.addEventListener(ev, reset, { passive: true }));
+	reset();
+})();
+
+(() => {
+	if (!GRID) return;
+	const parsedColumns = parseInt(GRID.dataset.columns, 10);
+	const totalCameras = CAMERAS.length || 1;
+
+	const computeAutoColumns = () => {
+		const viewportRatio = (window.innerWidth || 1) / (window.innerHeight || 1);
+		let bestCols = Math.ceil(Math.sqrt(totalCameras));
+		let bestScore = Number.POSITIVE_INFINITY;
+		for (let cols = 1; cols <= totalCameras; cols++) {
+			const rows = Math.ceil(totalCameras / cols);
+			const layoutRatio = cols / rows;
+			const ratioScore = Math.abs(layoutRatio - viewportRatio);
+			const emptyCells = rows * cols - totalCameras;
+			const score = ratioScore + emptyCells * 0.2;
+			if (score < bestScore) { bestScore = score; bestCols = cols; }
+		}
+		return bestCols;
+	};
+
+	const applyGridLayout = () => {
+		const cols = parsedColumns > 0 ? parsedColumns : computeAutoColumns();
+		const rows = Math.max(1, Math.ceil(totalCameras / cols));
+		GRID.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+		GRID.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+		GRID.style.gridAutoRows = 'minmax(0, 1fr)';
+	};
+
+	applyGridLayout();
+	if (parsedColumns <= 0) {
+		window.addEventListener('resize', applyGridLayout);
+	}
+
+	const aspect = GRID.dataset.aspect;
+	if (aspect && !FULLSCREEN) {
+		GRID.style.setProperty('--tile-aspect', aspect);
+	} else {
+		GRID.style.removeProperty('--tile-aspect');
+	}
+})();
+
+/*
+ * CameraStream — robust 24/7 MSE stream client for go2rtc.
+ *
+ * Strategy:
+ *   - Use go2rtc <video-stream> in MSE mode (most reliable for many streams).
+ *   - Detect freezes via requestVideoFrameCallback (precise) with currentTime fallback.
+ *   - Trim MSE drift: if buffered.end - currentTime > LIVE_EDGE_DRIFT, seek to live edge.
+ *   - Exponential backoff reconnect, with optional source restart on go2rtc when stuck.
+ *   - Periodic preventive restart every 6h (set ONCE on bootstrap; never cleared during reconnects).
+ *   - Visibility recovery: when window/tab regains focus, force a freshness check.
+ */
+class CameraStream {
+	constructor(container) {
+		this.container = container;
+		this.cameraId = container.dataset.id;
+		this.cameraName = container.dataset.name;
+		this.statusDot = container.querySelector('.dot');
+		this.statusText = container.querySelector('.status-text');
+		this.overlay = container.querySelector('.overlay');
+		this.soundBtn = container.querySelector('.sound-btn');
+		this.iconMuted = container.querySelector('.icon-muted');
+		this.iconUnmuted = container.querySelector('.icon-unmuted');
+
+		// timers / handles
+		this.streamElement = null;
+		this.videoElement = null;
+		this.reconnectTimer = null;
+		this.healthCheckInterval = null;
+		this.lastFrameAt = 0;
+		this.lastCurrentTime = -1;
+		this.consecutiveFailures = 0;
+		this.isOnline = false;
+		this.audioEnabled = false;
+		this.rvfcHandle = null;
+		this.connectGeneration = 0;
+
+		// preventive restart: every 6 hours, regardless of state.
+		// Set ONCE, never cleared by reconnect logic.
+		this.periodicRestartTimer = setInterval(() => {
+			console.log(`[Camera ${this.cameraName}] Preventive 6h restart`);
+			this.forceReconnect();
+		}, 6 * 60 * 60 * 1000);
+
+		this.setupSoundButton();
+		AudioBus.register(this);
+		this.connect();
+	}
+
+	setupSoundButton() {
+		if (!this.soundBtn) return;
+		this.soundBtn.addEventListener('click', e => {
+			e.stopPropagation();
+			if (AudioBus.isActive(this)) {
+				AudioBus.setActive(null);
+			} else {
+				AudioBus.setActive(this);
+			}
+		});
+	}
+
+	applyAudioState(enabled) {
+		this.audioEnabled = enabled;
+		if (this.soundBtn) {
+			this.soundBtn.classList.toggle('active', enabled);
+			if (this.iconMuted)   this.iconMuted.style.display   = enabled ? 'none' : '';
+			if (this.iconUnmuted) this.iconUnmuted.style.display = enabled ? '' : 'none';
+		}
+		this.applyMuteToVideo();
+	}
+
+	applyMuteToVideo() {
+		const v = this.videoElement;
+		if (!v) return;
+		try {
+			v.muted = !this.audioEnabled;
+			v.volume = this.audioEnabled ? 1.0 : 0.0;
+			if (this.audioEnabled) {
+				const p = v.play();
+				if (p && typeof p.catch === 'function') p.catch(() => {});
+			}
+		} catch (_) {}
+	}
+
+	forceReconnect() {
+		this.isOnline = false;
+		this.consecutiveFailures = 0;
+		this.stopHealthCheck();
+		this.disposeStream();
+		setTimeout(() => this.connect(), 800);
+	}
+
+	async restartStreamSource() {
+		try {
+			console.log(`[Camera ${this.cameraName}] Asking go2rtc to drop source`);
+			await fetch(`${GO2RTC_URL}/api/streams?src=camera${this.cameraId}`, { method: 'DELETE' });
+			await new Promise(r => setTimeout(r, 1500));
+		} catch (e) {
+			console.warn(`[Camera ${this.cameraName}] restartStreamSource error:`, e);
+		}
+	}
+
+	connect() {
+		const gen = ++this.connectGeneration;
+		this.updateStatus('warning', 'Connecting...');
+		this.toggleOverlay(true, 'Connecting...');
+		this.disposeStream();
+
+		const stream = document.createElement('video-stream');
+		stream.mode = 'mse';
+		stream.background = true; // keep playing when not visible (go2rtc flag)
+		stream.src = `${GO2RTC_URL}/api/ws?src=camera${this.cameraId}`;
+		stream.setAttribute('autoplay', 'true');
+		stream.setAttribute('muted', 'true');
+		stream.setAttribute('playsinline', 'true');
+
+		const handleReady = () => { if (gen === this.connectGeneration) this.handleOnline(); };
+		const handleFailure = ev => { if (gen === this.connectGeneration) this.handleOffline(ev); };
+
+		stream.addEventListener('playing', handleReady, { once: true });
+		stream.addEventListener('loadeddata', handleReady, { once: true });
+		stream.addEventListener('error', handleFailure);
+
+		const attachVideo = () => {
+			if (gen !== this.connectGeneration) return;
+			const video = stream.querySelector('video') || stream.shadowRoot?.querySelector('video');
+			if (!video) { requestAnimationFrame(attachVideo); return; }
+			this.videoElement = video;
+			this.prepareVideoElement(video, handleReady, handleFailure);
+			this.applyMuteToVideo();
+		};
+		requestAnimationFrame(attachVideo);
+
+		this.overlay.insertAdjacentElement('afterend', stream);
+		this.streamElement = stream;
+	}
+
+	prepareVideoElement(video, handleReady, handleFailure) {
+		video.controls = false;
+		video.muted = !this.audioEnabled;
+		video.autoplay = true;
+		video.playsInline = true;
+		video.preload = 'auto';
+		video.style.objectFit = 'fill';
+		video.style.objectPosition = 'center';
+		video.style.width = '100%';
+		video.style.height = '100%';
+		video.style.backgroundColor = '#000';
+
+		video.addEventListener('playing', handleReady, { once: true });
+		video.addEventListener('loadeddata', handleReady, { once: true });
+		video.addEventListener('error', handleFailure);
+
+		// rVFC for precise frame liveness detection (much better than timeupdate)
+		if ('requestVideoFrameCallback' in video) {
+			const tick = (_now, _meta) => {
+				if (!this.videoElement) return;
+				this.lastFrameAt = performance.now();
+				try { this.rvfcHandle = video.requestVideoFrameCallback(tick); } catch (_) {}
+			};
+			try { this.rvfcHandle = video.requestVideoFrameCallback(tick); } catch (_) {}
+		}
+	}
+
+	handleOnline() {
+		if (this.isOnline) return;
+		this.isOnline = true;
+		this.consecutiveFailures = 0;
+		if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+		this.updateStatus('online', 'Live');
+		this.toggleOverlay(false);
+		this.lastFrameAt = performance.now();
+		this.lastCurrentTime = this.videoElement ? this.videoElement.currentTime : -1;
+		console.log(`[Camera ${this.cameraName}] Stream online`);
+		this.startHealthCheck();
+	}
+
+	handleOffline(err) {
+		if (this.reconnectTimer) return; // already scheduled, avoid stacking
+		if (err) console.warn(`[Camera ${this.cameraName}] Issue:`, err.message || err);
+		this.isOnline = false;
+		this.consecutiveFailures++;
+		this.updateStatus('offline', 'Reconnecting...');
+		this.toggleOverlay(true, 'Reconnecting...');
+		this.stopHealthCheck();
+		this.disposeStream();
+
+		// Every 4 consecutive failures, ask go2rtc to drop the source so it reconnects upstream.
+		if (this.consecutiveFailures >= 4 && this.consecutiveFailures % 4 === 0) {
+			this.restartStreamSource();
+		}
+
+		// Exponential backoff: base*1.5^n, capped at 30s, with small jitter.
+		const exp = Math.min(this.consecutiveFailures, 6);
+		const base = RETRY_DELAY * Math.pow(1.5, exp - 1);
+		const jitter = Math.random() * 500;
+		const delay = Math.min(base + jitter, 30000);
+		console.log(`[Camera ${this.cameraName}] Retrying in ${Math.round(delay)}ms (#${this.consecutiveFailures})`);
+		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+		this.reconnectTimer = setTimeout(() => this.connect(), delay);
+	}
+
+	updateStatus(state, text) {
+		let cls = 'dot';
+		if (state === 'online') cls += ' online';
+		else if (state === 'error' || state === 'offline') cls += ' offline';
+		this.statusDot.className = cls;
+		this.statusText.textContent = text;
+	}
+
+	toggleOverlay(visible, message = '') {
+		this.overlay.classList.toggle('show', visible);
+		if (message) this.overlay.querySelector('.msg').textContent = message;
+	}
+
+	disposeStream() {
+		if (this.videoElement) {
+			try {
+				this.videoElement.pause();
+				this.videoElement.removeAttribute('src');
+				this.videoElement.load();
+			} catch (_) {}
+			this.videoElement = null;
+		}
+		if (this.streamElement) {
+			try {
+				if (typeof this.streamElement.disconnect === 'function') {
+					this.streamElement.disconnect();
+				}
+			} catch (e) {}
+			try { this.streamElement.remove(); } catch (_) {}
+			this.streamElement = null;
+		}
+	}
+
+	startHealthCheck() {
+		this.stopHealthCheck();
+		const supportsRvfc = this.videoElement && 'requestVideoFrameCallback' in this.videoElement;
+
+		this.healthCheckInterval = setInterval(() => {
+			const v = this.videoElement;
+			if (!v || !this.isOnline) return;
+			const now = performance.now();
+
+			if (v.error) {
+				return this.handleOffline(new Error('video.error'));
+			}
+			if (v.ended) {
+				return this.handleOffline(new Error('ended'));
+			}
+
+			// Auto-trim live edge: if drift > 4s, jump back to live to avoid latency creep.
+			try {
+				if (v.buffered && v.buffered.length) {
+					const liveEdge = v.buffered.end(v.buffered.length - 1);
+					const drift = liveEdge - v.currentTime;
+					if (drift > 4 && drift < 60) {
+						v.currentTime = Math.max(liveEdge - 0.5, 0);
+					}
+				}
+			} catch (_) {}
+
+			// Freeze detection
+			if (supportsRvfc) {
+				const sinceFrame = now - this.lastFrameAt;
+				if (sinceFrame > 15000) {
+					return this.handleOffline(new Error(`no frames for ${Math.round(sinceFrame)}ms`));
+				}
+			} else {
+				if (v.currentTime === this.lastCurrentTime && !v.paused) {
+					this.frozenTicks = (this.frozenTicks || 0) + 1;
+					if (this.frozenTicks >= 3) { // 3 * 5s = 15s
+						this.frozenTicks = 0;
+						return this.handleOffline(new Error('currentTime frozen'));
+					}
+				} else {
+					this.frozenTicks = 0;
+					this.lastCurrentTime = v.currentTime;
+				}
+			}
+
+			// Auto-resume if browser silently paused us.
+			if (v.paused && v.readyState >= 2) {
+				const p = v.play();
+				if (p && typeof p.catch === 'function') p.catch(() => {});
+			}
+		}, 5000);
+	}
+
+	stopHealthCheck() {
+		if (this.healthCheckInterval) {
+			clearInterval(this.healthCheckInterval);
+			this.healthCheckInterval = null;
+		}
+		// Do NOT clear periodicRestartTimer here — it lives for the page lifetime.
+	}
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+	const streams = CAMERAS.map(cam => new CameraStream(cam));
+
+	// On window focus / visibility return, nudge every stream that looks stale.
+	const wake = () => {
+		for (const s of streams) {
+			if (!s.isOnline) continue;
+			const v = s.videoElement;
+			if (!v) continue;
+			if (v.paused) {
+				const p = v.play();
+				if (p && typeof p.catch === 'function') p.catch(() => {});
+			}
+		}
+	};
+	document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+	window.addEventListener('focus', wake);
+
+	// Periodic, app-wide watchdog: if more than half the streams are offline
+	// for too long, reload the page (last-resort 24/7 self-heal).
+	let unhealthySince = 0;
+	setInterval(() => {
+		const offline = streams.filter(s => !s.isOnline).length;
+		if (offline > streams.length / 2) {
+			if (!unhealthySince) unhealthySince = Date.now();
+			else if (Date.now() - unhealthySince > 5 * 60 * 1000) {
+				console.warn('[App] >50% streams offline for 5min, reloading page');
+				location.reload();
+			}
+		} else {
+			unhealthySince = 0;
+		}
+	}, 30 * 1000);
+});
+</script>
+</body>
+</html>

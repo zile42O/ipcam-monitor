@@ -1,0 +1,34 @@
+{
+	"cameras": [],
+	"port": 7420,
+	"go2rtc_url": "http://127.0.0.1:1984",
+	"window": {
+		"title": "Camera Monitoring",
+		"fullscreen": true,
+		"fullscreen_mode": "maximized",
+		"display_index": 1,
+		"follow_cursor": true,
+		"width": 0,
+		"height": 0,
+		"x": 0,
+		"y": 0,
+		"always_on_top": true,
+		"hide_cursor": false
+	},
+	"theme": {
+		"background": "#1e1e1e",
+		"border": "#3e3e42",
+		"text": "#cccccc",
+		"success": "#89d185",
+		"warning": "#dcdcaa",
+		"error": "#f48771"
+	},
+	"layout": {
+		"min_width": 360,
+		"gap": 12,
+		"padding": 16,
+		"aspect_ratio": "16/9",
+		"columns": 3
+	},
+	"reconnect_delay_ms": 5000
+}
